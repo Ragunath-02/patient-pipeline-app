@@ -3,3 +3,7 @@ venv/
 __pycache__/
 processed_output/
 *.pyc
+.terraform/
+*.tfstate
+*.tfstate.backup
+*.tfvars

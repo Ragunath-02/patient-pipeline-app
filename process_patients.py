@@ -3,6 +3,10 @@ import logging
 import os
 import sys
 from datetime import datetime, timezone
+
+import boto3
+from boto3.exceptions import S3UploadFailedError
+from botocore.exceptions import BotoCoreError, ClientError
 import pandas as pd
 
 # Configure structured logging
@@ -17,6 +21,33 @@ REQUIRED_COLUMNS = [
     "Patient_ID", "Full_Name", "Age", "Department",
     "Billing_Amount_USD", "Status", "Risk_Level"
 ]
+
+
+def upload_outputs_to_s3(output_dir: str = "processed_output") -> None:
+    bucket_name = os.getenv("S3_BUCKET_NAME")
+    aws_region = os.getenv("AWS_REGION", "us-east-2")
+
+    if not bucket_name:
+        logger.info("S3_BUCKET_NAME not set; skipping S3 upload.")
+        return
+
+    s3_client = boto3.client("s3", region_name=aws_region)
+    files_to_upload = ["cleaned_patients.csv", "metrics_report.json"]
+
+    for filename in files_to_upload:
+        local_path = os.path.join(output_dir, filename)
+        if not os.path.exists(local_path):
+            logger.warning(f"{local_path} not found, skipping.")
+            continue
+
+        s3_key = f"processed_output/{filename}"
+        try:
+            s3_client.upload_file(local_path, bucket_name, s3_key)
+            logger.info(f"Uploaded {local_path} -> s3://{bucket_name}/{s3_key}")
+        except (BotoCoreError, ClientError, S3UploadFailedError) as e:
+            logger.error(f"Failed to upload {local_path} to S3: {e}")
+            raise
+
 
 def process_file(file_path: str, output_dir: str = "processed_output") -> dict:
     start_time = datetime.now(timezone.utc)
@@ -57,7 +88,7 @@ def process_file(file_path: str, output_dir: str = "processed_output") -> dict:
     )
     dept_summary["total_billing"] = dept_summary["total_billing"].round(2)
 
-    # 5. Save cleaned data & summary report locally (later this will upload to S3)
+    # 5. Save cleaned data & summary report locally
     os.makedirs(output_dir, exist_ok=True)
     cleaned_csv_path = os.path.join(output_dir, "cleaned_patients.csv")
     df.to_csv(cleaned_csv_path, index=False)
@@ -81,7 +112,12 @@ def process_file(file_path: str, output_dir: str = "processed_output") -> dict:
 
     logger.info(f"Processing complete in {duration_sec}s. Cleaned CSV saved to {cleaned_csv_path}")
     logger.info("Metrics Summary:\n" + json.dumps(metrics, indent=2))
+
+    # 6. Upload outputs to S3 if S3_BUCKET_NAME is configured
+    upload_outputs_to_s3(output_dir)
+
     return metrics
+
 
 if __name__ == "__main__":
     # Allow passing file path via environment variable or CLI argument
