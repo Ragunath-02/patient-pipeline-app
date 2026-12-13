@@ -1,3 +1,4 @@
 pandas
 openpyxl==3.1.5
 boto3
+prometheus-client
