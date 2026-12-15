@@ -23,6 +23,8 @@ services:
     environment:
       - GF_SECURITY_ADMIN_USER=admin
       - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - grafana-storage:/var/lib/grafana
     depends_on:
       - prometheus
 
@@ -31,8 +33,13 @@ services:
     environment:
       - PUSHGATEWAY_URL=http://pushgateway:9091
       - S3_BUCKET_NAME=ragu-terraform-test
+      - S3_INPUT_KEY=input/sample_patient_data.xlsx
       - AWS_REGION=us-east-2
+      - MAINTENANCE_MODE=false
     volumes:
       - ${USERPROFILE}/.aws:/root/.aws:ro
     depends_on:
       - pushgateway
+
+volumes:
+  grafana-storage:
